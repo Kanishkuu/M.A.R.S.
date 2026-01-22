@@ -17,6 +17,7 @@ def build_structured_state(drone_state, observations):
         "position": drone_state.position,
         "battery": round(drone_state.battery, 2),
         "at_base": drone_state.position == (0, 0),
+        "recent_history": getattr(drone_state, 'recent_history', []),
         "observations": observations
     }
 
@@ -40,6 +41,9 @@ Your mission:
 - Manage battery:
     - If Battery > 40%: Take risks and EXPLORE.
     - If Battery < 20%: Return to (0,0) to charge.
+- AVOID REPETITION: Do not go back to cells you visited in the last 3-5 steps unless stuck.
+- SPATIAL AWARENESS: The grid is 10x10. (0,0) is far from (7,7).
+- DANGER LOGIC: Only avoid "Dangerous" locations if they are VERY CLOSE (within 2 cells). If a danger is at (7,2) and you are at (0,0), you are SAFE.
 - Use your MEMORY to make smart decisions.
 
 Current symbolic state:
@@ -54,16 +58,24 @@ Relevant episodic memory (PAY ATTENTION TO THIS):
 Deliberation instructions:
 1. Analyze your memories. Do they warn you of danger? Do they suggest where to go?
 2. Compare the predicted outcomes.
-3. If you have a memory of danger at a location, DO NOT go there.
+3. If you have a memory of danger at a location, CHECK DISTANCE. If it is > 3 cells away, ignore it for now.
 4. If you have a memory of value at a location, try to go there if safe.
-5. In your "reasoning", EXPLICITLY MENTION specific memories you used (e.g., "Because I remember X...").
-6. Choose the best action.
+5. CHECK YOUR RECENT HISTORY. If you were just at (x,y), do not go back there immediately.
+6. In your "reasoning", EXPLICITLY MENTION specific memories you used (e.g., "Because I remember X...").
+7. Choose the best action.
 
 Output format:
 Return JSON ONLY.
 {{
-    "reasoning": "I chose this because...",
-    "action": "ACTION_KEY"
+    "reasoning": "Detailed explanation of why this action was chosen based on memory and state.",
+    "action_type": "move", 
+    "target_coordinates": [x, y]   // Required if action_type is "move"
+}}
+
+OR for other actions:
+{{
+    "reasoning": "...",
+    "action_type": "return" // or "charge"
 }}
 """
 
@@ -125,36 +137,39 @@ def llm_plan(drone_state, world, observations, retrieved_memories):
                 {"role": "system", "content": "You are a rational planning agent."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.0,     # deterministic
+            temperature=0.1,     # Slight creativity to avoid loops
             response_format={"type": "json_object"},
-            max_tokens=150
+            max_tokens=200
         )
         content = response.choices[0].message.content
         data = json.loads(content)
-        action_text = data.get("action", "idle").strip().lower()
+        
+        action_type = data.get("action_type", "idle").strip().lower()
+        target_coords = data.get("target_coordinates", None)
         reasoning = data.get("reasoning", "No reasoning provided.")
+        
     except Exception as e:
         print(f"LLM Plan Error: {e}")
-        action_text = "idle"
-        reasoning = f"Error: {e}"
+        action_type = "idle"
+        target_coords = None
+        reasoning = f"Systems Error: {str(e)}"
 
-    # 5. Parse back to action object
-    final_action = {"type": "idle"}
+    # 5. Construct Action Object
+    final_action = {"type": action_type}
     
-    if action_text.startswith("move_to_"):
-        # Extract coordinate tuple from string "move_to_(x, y)"
-        try:
-             coord_str = action_text.replace("move_to_", "")
-             target = eval(coord_str)
-             final_action = {"type": "move", "target": target}
-        except:
-             pass
-    elif action_text == "return":
-        final_action = {"type": "return"}
-    elif action_text == "charge":
-        final_action = {"type": "charge"}
-    elif action_text == "idle":
-        final_action = {"type": "idle"}
+    if action_type == "move" and target_coords:
+        # Validate coordinates
+        if isinstance(target_coords, list) and len(target_coords) == 2:
+            final_action["target"] = tuple(target_coords)
+        else:
+            final_action["type"] = "idle"
+            reasoning += " (Invalid Coordinates)"
+            
+    elif action_type in ["return", "charge"]:
+        pass # type is already set
+        
+    else:
+        final_action["type"] = "idle"
     
     # Attach reasoning to action object for the UI to read
     final_action["reasoning"] = reasoning

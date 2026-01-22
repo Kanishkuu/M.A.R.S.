@@ -26,4 +26,8 @@ class DroneState:
     memory: Optional[Any] = None
 
     # For reflection / debugging
+    # For reflection / debugging
     last_action: Optional[str] = None
+    
+    # Navigation History (Loop Prevention)
+    recent_history: List[Tuple[int, int]] = field(default_factory=list)

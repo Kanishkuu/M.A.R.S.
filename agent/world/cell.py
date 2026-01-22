@@ -16,7 +16,11 @@ class Cell:
         self.events = []
 
         self.risk_level = 0
+        self.risk_level = 0
         self.priority = 0
+        
+        # Generative Agent state
+        self.has_drone_visited = False
 
     # =========================
     # Semantic interface (IMPORTANT)

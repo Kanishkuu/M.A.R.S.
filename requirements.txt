@@ -4,3 +4,7 @@ numpy
 rich
 python-dotenv
 requests
+groq
+streamlit
+plotly
+watchdog

@@ -61,8 +61,14 @@ def execute_action(drone_state, world, observations, memory, action):
         if target and target in world.grid:
             drone_state.position = target
             drone_state.battery -= 1.5
+            
+            # Update history (keep last 5)
+            drone_state.recent_history.append(target)
+            if len(drone_state.recent_history) > 5:
+                drone_state.recent_history.pop(0)
 
             cell = world.get_cell(target)
+            cell.has_drone_visited = True # Mark visited
 
             outcome["moved"] = True
             outcome["new_position"] = target
