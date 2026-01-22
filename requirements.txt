@@ -1,0 +1,10 @@
+streamlit
+qdrant-client
+opencv-python
+torch
+transformers
+sentence-transformers
+plotly
+numpy
+tqdm
+python-dotenv
